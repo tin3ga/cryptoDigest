@@ -19,12 +19,10 @@ jobs:
     steps:
 
       - name: checkout repo content
-        uses: actions/checkout@v2
+        uses: actions/checkout@v6.1.0
 
       - name: setup python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.9'
+        uses: actions/setup-python@v7.1.0
 
       - name: install python packages
         run: |
