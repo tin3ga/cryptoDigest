@@ -1,17 +1,31 @@
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr
+from smtplib import SMTP, SMTPException
 
-from smtplib import SMTP
+from .config import SMTP_HOST, SMTP_PORT, SMTP_TIMEOUT
 
-HOST = 'smtp.gmail.com'
+
+class DeliveryError(RuntimeError):
+    """Raised when an email cannot be delivered through SMTP."""
 
 
 class NotificationManager:
-    def __init__(self, app_email: str, app_pass: str, personal_email: str):
+    def __init__(
+        self,
+        app_email: str,
+        app_pass: str,
+        personal_email: str,
+        smtp_host: str = SMTP_HOST,
+        smtp_port: int = SMTP_PORT,
+        smtp_timeout: float = SMTP_TIMEOUT,
+    ):
         self.app_email = app_email
         self.app_pass = app_pass
         self.personal_email = personal_email
+        self.smtp_host = smtp_host
+        self.smtp_port = smtp_port
+        self.smtp_timeout = smtp_timeout
 
     def send_email(self, subject, text_body, html_body):
         message = EmailMessage()
@@ -24,9 +38,18 @@ class NotificationManager:
         tls_context = ssl.create_default_context(purpose=ssl.Purpose.SERVER_AUTH)
         tls_context.minimum_version = ssl.TLSVersion.TLSv1_2
 
-        with SMTP(host=HOST) as conn:
-            conn.starttls(context=tls_context)
-            conn.login(user=self.app_email, password=self.app_pass)
-            conn.send_message(message)
+        try:
+            with SMTP(
+                host=self.smtp_host,
+                port=self.smtp_port,
+                timeout=self.smtp_timeout,
+            ) as conn:
+                conn.ehlo()
+                conn.starttls(context=tls_context)
+                conn.ehlo()
+                conn.login(user=self.app_email, password=self.app_pass)
+                conn.send_message(message)
+        except (OSError, SMTPException) as exc:
+            raise DeliveryError(f"Email delivery failed: {exc}") from exc
 
         return True
