@@ -1,4 +1,3 @@
-import os
 import ssl
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -9,10 +8,10 @@ HOST = 'smtp.gmail.com'
 
 
 class NotificationManager:
-    def __init__(self, app_email=None, app_pass=None, personal_email=None):
-        self.app_email = app_email or os.environ['APP_EMAIL']
-        self.app_pass = app_pass or os.environ['APP_PASS']
-        self.personal_email = personal_email or os.environ['PERSONAL_EMAIL']
+    def __init__(self, app_email: str, app_pass: str, personal_email: str):
+        self.app_email = app_email
+        self.app_pass = app_pass
+        self.personal_email = personal_email
 
     def send_email(self, subject, text_body, html_body):
         message = EmailMessage()

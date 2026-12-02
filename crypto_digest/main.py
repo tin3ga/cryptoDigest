@@ -1,4 +1,3 @@
-import os
 import logging
 from datetime import datetime, timezone
 import requests
@@ -6,10 +5,10 @@ from typing import List
 from pydantic import BaseModel
 
 from .email_template import build_subject, render_digest
+from .config import Settings
 from .notifier import NotificationManager
 
 URL = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest'
-api_key = os.environ['API_KEY']
 
 # implement custom logger
 logger = logging.getLogger(__name__)
@@ -35,10 +34,10 @@ class CoinDataResponse(BaseModel):
     coins: List[CoinData]
 
 
-def fetch_data():
+def fetch_data(settings: Settings, notification_manager: NotificationManager | None = None):
     # fetch data from api
     header = {
-        'X-CMC_PRO_API_KEY': api_key
+        'X-CMC_PRO_API_KEY': settings.api_key
     }
     query = {
         'start': 1,
@@ -65,7 +64,11 @@ def fetch_data():
         # send email and log event
         generated_at = datetime.now(timezone.utc)
         digest = render_digest(coin_data_response.coins, generated_at=generated_at)
-        notification_manager = NotificationManager()
+        notification_manager = notification_manager or NotificationManager(
+            app_email=settings.app_email,
+            app_pass=settings.app_pass,
+            personal_email=settings.personal_email,
+        )
         if notification_manager.send_email(
             subject=build_subject(generated_at),
             text_body=digest.text_body,
@@ -74,5 +77,16 @@ def fetch_data():
             logger.info("email sent successfully")
 
 
+def run(settings: Settings):
+    """Fetch, render, and deliver a digest using validated settings."""
+    return fetch_data(settings)
+
+
 if __name__ == '__main__':
-    fetch_data()
+    from .config import ConfigurationError
+
+    try:
+        run(Settings.from_env())
+    except ConfigurationError as exc:
+        logger.error("Configuration error: %s", exc)
+        raise SystemExit(1) from None
