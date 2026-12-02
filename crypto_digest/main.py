@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from .email_template import build_subject, render_digest
 from .config import Settings
-from .notifier import NotificationManager
+from .notifier import DeliveryError, NotificationManager
 
 URL = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest'
 
@@ -139,6 +139,9 @@ def fetch_data(settings: Settings, notification_manager: NotificationManager | N
             app_email=settings.app_email,
             app_pass=settings.app_pass,
             personal_email=settings.personal_email,
+            smtp_host=settings.smtp_host,
+            smtp_port=settings.smtp_port,
+            smtp_timeout=settings.smtp_timeout,
         )
         if notification_manager.send_email(
             subject=build_subject(generated_at),
@@ -160,4 +163,7 @@ if __name__ == '__main__':
         run(Settings.from_env())
     except ConfigurationError as exc:
         logger.error("Configuration error: %s", exc)
+        raise SystemExit(1) from None
+    except DeliveryError as exc:
+        logger.error("Email delivery error: %s", exc)
         raise SystemExit(1) from None

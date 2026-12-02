@@ -21,6 +21,37 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.app_email, "sender@example.com")
         self.assertEqual(settings.app_pass, "test-password")
         self.assertEqual(settings.personal_email, "recipient@example.com")
+        self.assertEqual(settings.smtp_host, "smtp.gmail.com")
+        self.assertEqual(settings.smtp_port, 587)
+        self.assertEqual(settings.smtp_timeout, 30)
+
+    def test_loads_custom_smtp_settings(self):
+        settings = Settings.from_env(
+            {
+                **VALID_ENV,
+                "SMTP_HOST": "mail.example.com",
+                "SMTP_PORT": "2525",
+                "SMTP_TIMEOUT": "12.5",
+            }
+        )
+        self.assertEqual(
+            (settings.smtp_host, settings.smtp_port, settings.smtp_timeout),
+            ("mail.example.com", 2525, 12.5),
+        )
+
+    def test_rejects_invalid_smtp_settings(self):
+        invalid_settings = [
+            ({"SMTP_PORT": "not-a-port"}, "SMTP_PORT"),
+            ({"SMTP_PORT": "65536"}, "SMTP_PORT"),
+            ({"SMTP_TIMEOUT": "0"}, "SMTP_TIMEOUT"),
+            ({"SMTP_TIMEOUT": "inf"}, "SMTP_TIMEOUT"),
+            ({"SMTP_HOST": " "}, "SMTP_HOST"),
+        ]
+        for override, expected in invalid_settings:
+            with self.subTest(override=override), self.assertRaisesRegex(
+                ConfigurationError, expected
+            ):
+                Settings.from_env({**VALID_ENV, **override})
 
     def test_reports_each_missing_setting_without_values(self):
         for name in VALID_ENV:

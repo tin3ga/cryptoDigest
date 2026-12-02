@@ -1,11 +1,12 @@
 import ssl
+import smtplib
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from crypto_digest.email_template import build_subject, render_digest
-from crypto_digest.notifier import NotificationManager
+from crypto_digest.notifier import DeliveryError, NotificationManager
 
 
 def sample_coin(name="Bitcoin", price=67234.125, change=1.25):
@@ -70,7 +71,7 @@ class NotificationManagerTests(unittest.TestCase):
         )
 
         self.assertTrue(result)
-        smtp_class.assert_called_once_with(host="smtp.gmail.com")
+        smtp_class.assert_called_once_with(host="smtp.gmail.com", port=587, timeout=30)
         smtp.starttls.assert_called_once()
         tls_context = smtp.starttls.call_args.kwargs["context"]
         self.assertEqual(tls_context.minimum_version, ssl.TLSVersion.TLSv1_2)
@@ -80,6 +81,11 @@ class NotificationManagerTests(unittest.TestCase):
             user="sender@example.com", password="secret"
         )
         smtp.send_message.assert_called_once()
+        self.assertEqual(
+            [call[0] for call in smtp.method_calls[:5]],
+            ["ehlo", "starttls", "ehlo", "login", "send_message"],
+        )
+        smtp_class.return_value.__exit__.assert_called_once()
 
         message = smtp.send_message.call_args.args[0]
         self.assertEqual(message["Subject"], "Weekly update")
@@ -88,6 +94,40 @@ class NotificationManagerTests(unittest.TestCase):
         self.assertTrue(message.is_multipart())
         self.assertIn("Plain digest", message.get_body(preferencelist=("plain",)).get_content())
         self.assertIn("HTML digest", message.get_body(preferencelist=("html",)).get_content())
+
+    @patch("crypto_digest.notifier.SMTP")
+    def test_smtp_failure_raises_delivery_error_and_closes_connection(self, smtp_class):
+        smtp = smtp_class.return_value.__enter__.return_value
+        manager = NotificationManager("sender@example.com", "secret", "reader@example.com")
+        smtp.login.side_effect = smtplib.SMTPAuthenticationError(
+            535, b"authentication failed"
+        )
+
+        with self.assertRaisesRegex(DeliveryError, "Email delivery failed") as raised:
+            manager.send_email("subject", "text", "<p>html</p>")
+
+        self.assertIsInstance(
+            raised.exception.__cause__, smtplib.SMTPAuthenticationError
+        )
+        smtp.send_message.assert_not_called()
+        smtp_class.return_value.__exit__.assert_called_once()
+
+    @patch("crypto_digest.notifier.SMTP")
+    def test_send_failure_raises_delivery_error_and_closes_connection(self, smtp_class):
+        smtp = smtp_class.return_value.__enter__.return_value
+        manager = NotificationManager("sender@example.com", "secret", "reader@example.com")
+        smtp.send_message.side_effect = smtplib.SMTPDataError(554, b"message rejected")
+
+        with self.assertRaisesRegex(DeliveryError, "Email delivery failed"):
+            manager.send_email("subject", "text", "<p>html</p>")
+
+        smtp_class.return_value.__exit__.assert_called_once()
+
+    @patch("crypto_digest.notifier.SMTP", side_effect=OSError("connection refused"))
+    def test_connection_failure_raises_delivery_error(self, smtp_class):
+        manager = NotificationManager("sender@example.com", "secret", "reader@example.com")
+        with self.assertRaisesRegex(DeliveryError, "Email delivery failed"):
+            manager.send_email("subject", "text", "<p>html</p>")
 
 
 if __name__ == "__main__":

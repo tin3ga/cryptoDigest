@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, call, patch
 import requests
 
 from crypto_digest import main
+from crypto_digest.config import Settings
+from crypto_digest.notifier import DeliveryError
 
 
 def response_with_status(status_code, headers=None):
@@ -21,6 +23,37 @@ class CoinMarketCapRequestTests(unittest.TestCase):
     def setUp(self):
         self.headers = {"X-CMC_PRO_API_KEY": "test-key"}
         self.params = {"start": 1, "limit": 5}
+
+    @patch("crypto_digest.main.logger.info")
+    @patch("crypto_digest.main._request_coinmarketcap")
+    def test_delivery_failure_is_not_logged_as_success(self, request, log_info):
+        response = MagicMock()
+        response.status_code = 200
+        response.json.return_value = {
+            "data": [
+                {
+                    "name": "Bitcoin",
+                    "quote": {
+                        "USD": {
+                            "price": 100,
+                            "volume_change_24h": 1,
+                            "percent_change_24h": 1,
+                            "percent_change_7d": 1,
+                            "percent_change_30d": 1,
+                        }
+                    },
+                }
+            ]
+        }
+        request.return_value = response
+        manager = MagicMock()
+        manager.send_email.side_effect = DeliveryError("SMTP authentication failed")
+        settings = Settings("api-key", "sender@example.com", "secret", "reader@example.com")
+
+        with self.assertRaises(DeliveryError):
+            main.fetch_data(settings, notification_manager=manager)
+
+        log_info.assert_not_called()
 
     @patch("crypto_digest.main.requests.get")
     def test_success_uses_finite_connect_and_read_timeouts(self, get):
