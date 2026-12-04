@@ -27,7 +27,7 @@ flowchart LR
     Log -->|commit and push only when changed| Main[(main branch)]
 ```
 
-The workflow has separate test and digest jobs. Push and pull-request events run tests only. The digest job is restricted to scheduled and manually dispatched events and waits for tests to pass. GitHub Actions provides the credential values to the digest process as environment variables sourced from repository secrets.
+The workflow has separate test and digest jobs. Push and pull-request events run Ruff linting, formatting checks, and unit tests. The digest job is restricted to scheduled and manually dispatched events and waits for the test job to pass. GitHub Actions provides the credential values to the digest process as environment variables sourced from repository secrets.
 
 ## Components
 
@@ -41,14 +41,14 @@ The workflow has separate test and digest jobs. Push and pull-request events run
 | `tests/test_config.py` | Covers required configuration, SMTP settings, secret-safe errors, and importing without credentials. |
 | `tests/test_main.py` | Covers request timeouts, transient retries, `Retry-After`, permanent client errors, exhausted retries, and failed delivery logging behavior. |
 | `tests/test_email.py` | Covers digest content and formatting, HTML escaping, dated subjects, multipart email delivery, TLS configuration, and SMTP failure handling. |
-| `pyproject.toml`, `poetry.lock` | Declare Python/package metadata and locked application dependencies. CI installs the locked main dependencies with Poetry. |
-| `.github/workflows/actions.yml` | Runs tests on pushes and pull requests, and runs the digest after passing tests on a schedule or manual dispatch. It persists changes to `event.log`. |
+| `pyproject.toml`, `poetry.lock` | Declare Python/package metadata, locked application dependencies, and the Ruff development dependency. CI installs the locked main and development dependencies for linting, formatting, and tests. |
+| `.github/workflows/actions.yml` | Runs Ruff lint and format checks plus tests on pushes and pull requests, and runs the digest after those checks pass on a schedule or manual dispatch. It persists changes to `event.log`. |
 | `event.log` | Receives the application’s successful email delivery event and is committed by the digest workflow if it changed. |
 
 ## End-to-end execution
 
 1. **Workflow trigger:** A push or pull request starts the test job. The digest job is eligible only for a `schedule` or `workflow_dispatch` event.
-2. **Test job setup and gate:** The test job checks out its workflow ref, sets up Python 3.14.6, installs Poetry 2.5.1 and locked main dependencies using `poetry sync --only main --no-interaction --no-ansi`, then runs `poetry run python -m unittest discover -s tests -v`.
+2. **Test job setup and gate:** The test job checks out its workflow ref, sets up Python 3.14.6, installs Poetry 2.5.1 and locked main and development dependencies using `poetry sync --with dev --no-interaction --no-ansi`, runs Ruff lint and format checks, then runs `poetry run python -m unittest discover -s tests -v`.
 3. **Digest job setup:** For a scheduled or manual event, after the test job passes, the digest job separately checks out `main`, sets up Python 3.14.6, and installs Poetry 2.5.1 and the locked main dependencies with the same Poetry command.
 4. **Configuration:** `poetry run python app.py` loads settings from environment variables. Missing or blank required values and invalid SMTP values raise a `ConfigurationError`; the entry point exits with an error.
 5. **Market data request:** `crypto_digest.main` sends a GET request to `https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest`, authenticating with the `X-CMC_PRO_API_KEY` header and requesting five results. It uses a 5-second connect timeout and 30-second read timeout. Timeouts, connection errors, HTTP 429 responses, and HTTP 5xx responses are retried up to three times after the initial attempt. Retry waits use bounded exponential backoff or a bounded `Retry-After` value. Other HTTP errors are raised without retry.
@@ -92,9 +92,13 @@ The workflow declares `contents: read` by default. The digest job elevates its `
 The project targets Python `^3.12` and uses Poetry. With Poetry installed, install the project dependencies and run the same test command used in CI:
 
 ```console
-poetry sync --only main --no-interaction --no-ansi
+poetry sync --with dev --no-interaction --no-ansi
+poetry run ruff check app.py crypto_digest tests
+poetry run ruff format --check app.py crypto_digest tests
 poetry run python -m unittest discover -s tests -v
 ```
+
+To apply Ruff formatting after making code changes, run `poetry run ruff format app.py crypto_digest tests`.
 
 The tests use mocks for network and SMTP interactions, so the existing unit suite does not require live CoinMarketCap or Gmail credentials. To run the batch application locally, provide the four required variables in the process environment, then run:
 

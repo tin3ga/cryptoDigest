@@ -48,7 +48,9 @@ class CoinMarketCapRequestTests(unittest.TestCase):
         request.return_value = response
         manager = MagicMock()
         manager.send_email.side_effect = DeliveryError("SMTP authentication failed")
-        settings = Settings("api-key", "sender@example.com", "secret", "reader@example.com")
+        settings = Settings(
+            "api-key", "sender@example.com", "secret", "reader@example.com"
+        )
 
         with self.assertRaises(DeliveryError):
             main.fetch_data(settings, notification_manager=manager)

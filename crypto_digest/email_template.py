@@ -89,7 +89,8 @@ def render_digest(
         text_lines.extend(
             [
                 f"#{rank} {coin.coin_name} — {_format_price(coin.coin_price)}",
-                "  " + " | ".join(
+                "  "
+                + " | ".join(
                     f"{label.title()}: {_format_change(value)}"
                     for label, value in changes
                 ),
@@ -193,7 +194,7 @@ def render_digest(
                 </table>
               </td>
             </tr>
-            {''.join(html_rows)}
+            {"".join(html_rows)}
             <tr>
               <td class="email-padding" style="padding: 18px 32px 30px; text-align: center;">
                 <p style="margin: 0 0 8px; color: #697590; font-size: 11px; line-height: 18px;">Market data is informational and is not financial advice.</p>

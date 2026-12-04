@@ -32,7 +32,13 @@ jobs:
           POETRY_INSTALLER_ONLY_BINARY: ':all:'
         run: |
           python -m pip install --only-binary=:all: poetry==2.5.1
-          poetry sync --only main --no-interaction --no-ansi
+          poetry sync --with dev --no-interaction --no-ansi
+
+      - name: Run Ruff lint checks
+        run: poetry run ruff check app.py crypto_digest tests
+
+      - name: Check Ruff formatting
+        run: poetry run ruff format --check app.py crypto_digest tests
 
       - name: Run test suite
         run: poetry run python -m unittest discover -s tests -v

@@ -1,16 +1,17 @@
 import logging
+import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-import time
-import requests
 from typing import List
+
+import requests
 from pydantic import BaseModel
 
-from .email_template import build_subject, render_digest
 from .config import Settings
+from .email_template import build_subject, render_digest
 from .notifier import DeliveryError, NotificationManager
 
-URL = 'https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest'
+URL = "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest"
 
 # Four total attempts (the initial request plus three retries). Fallback waits
 # are 1, 2, and 4 seconds; server-provided Retry-After waits are honored up to
@@ -23,8 +24,8 @@ MAX_RETRY_AFTER_SECONDS = 30
 # implement custom logger
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
-handler = logging.FileHandler('event.log')
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+handler = logging.FileHandler("event.log")
+formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
 handler.setFormatter(formatter)
 logger.addHandler(handler)
@@ -46,7 +47,7 @@ class CoinDataResponse(BaseModel):
 
 def _retry_after_seconds(response: requests.Response) -> float | None:
     """Return a bounded Retry-After delay, supporting seconds and HTTP dates."""
-    value = response.headers.get('Retry-After')
+    value = response.headers.get("Retry-After")
     if not value:
         return None
 
@@ -88,7 +89,9 @@ def _request_coinmarketcap(*, headers: dict, params: dict) -> requests.Response:
                 f"CoinMarketCap returned HTTP {response.status_code}",
                 response=response,
             )
-            retry_after = _retry_after_seconds(response) if response.status_code == 429 else None
+            retry_after = (
+                _retry_after_seconds(response) if response.status_code == 429 else None
+            )
 
         if attempt == MAX_RETRIES:
             break
@@ -96,7 +99,7 @@ def _request_coinmarketcap(*, headers: dict, params: dict) -> requests.Response:
         delay = retry_after
         if delay is None:
             delay = min(
-                BACKOFF_BASE_SECONDS * (2 ** attempt),
+                BACKOFF_BASE_SECONDS * (2**attempt),
                 MAX_RETRY_AFTER_SECONDS,
             )
         time.sleep(delay)
@@ -106,30 +109,29 @@ def _request_coinmarketcap(*, headers: dict, params: dict) -> requests.Response:
     ) from last_error
 
 
-def fetch_data(settings: Settings, notification_manager: NotificationManager | None = None):
+def fetch_data(
+    settings: Settings, notification_manager: NotificationManager | None = None
+):
     # fetch data from api
-    header = {
-        'X-CMC_PRO_API_KEY': settings.api_key
-    }
-    query = {
-        'start': 1,
-        'limit': 5
-    }
+    header = {"X-CMC_PRO_API_KEY": settings.api_key}
+    query = {"start": 1, "limit": 5}
 
     response = _request_coinmarketcap(headers=header, params=query)
     if response.status_code == 200:
         data = response.json()
 
         coin_data_response = CoinDataResponse(
-            coins=[CoinData(
-                coin_name=coin['name'],
-                coin_price=coin['quote']['USD']['price'],
-                volume_change_24h=coin['quote']['USD']['volume_change_24h'],
-                percentage_change_24h=coin['quote']['USD']['percent_change_24h'],
-                percentage_change_7d=coin['quote']['USD']['percent_change_7d'],
-                percentage_change_30d=coin['quote']['USD']['percent_change_30d']
-
-            ) for coin in data['data']]
+            coins=[
+                CoinData(
+                    coin_name=coin["name"],
+                    coin_price=coin["quote"]["USD"]["price"],
+                    volume_change_24h=coin["quote"]["USD"]["volume_change_24h"],
+                    percentage_change_24h=coin["quote"]["USD"]["percent_change_24h"],
+                    percentage_change_7d=coin["quote"]["USD"]["percent_change_7d"],
+                    percentage_change_30d=coin["quote"]["USD"]["percent_change_30d"],
+                )
+                for coin in data["data"]
+            ]
         )
 
         # send email and log event
@@ -156,7 +158,7 @@ def run(settings: Settings):
     return fetch_data(settings)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     from .config import ConfigurationError
 
     try:
