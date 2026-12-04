@@ -5,7 +5,6 @@ import unittest
 
 from crypto_digest.config import ConfigurationError, Settings
 
-
 VALID_ENV = {
     "API_KEY": "test-api-key",
     "APP_EMAIL": "sender@example.com",
@@ -48,16 +47,18 @@ class SettingsTests(unittest.TestCase):
             ({"SMTP_HOST": " "}, "SMTP_HOST"),
         ]
         for override, expected in invalid_settings:
-            with self.subTest(override=override), self.assertRaisesRegex(
-                ConfigurationError, expected
+            with (
+                self.subTest(override=override),
+                self.assertRaisesRegex(ConfigurationError, expected),
             ):
                 Settings.from_env({**VALID_ENV, **override})
 
     def test_reports_each_missing_setting_without_values(self):
         for name in VALID_ENV:
             env = {key: value for key, value in VALID_ENV.items() if key != name}
-            with self.subTest(name=name), self.assertRaisesRegex(
-                ConfigurationError, name
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(ConfigurationError, name),
             ):
                 Settings.from_env(env)
 
@@ -81,7 +82,11 @@ class SettingsTests(unittest.TestCase):
     def test_imports_application_without_environment_secrets(self):
         env = {key: value for key, value in os.environ.items() if key not in VALID_ENV}
         subprocess.run(
-            [sys.executable, "-c", "import crypto_digest.main; import crypto_digest.notifier"],
+            [
+                sys.executable,
+                "-c",
+                "import crypto_digest.main; import crypto_digest.notifier",
+            ],
             check=True,
             env=env,
         )
